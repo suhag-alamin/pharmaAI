@@ -1,13 +1,25 @@
 services:
+  backend:
+    build: .
+    container_name: pharma_backend
+    env_file: .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://pharma:pharma@db:5432/pharma_db
+    ports:
+      - "8000:8000"
+    depends_on:
+      db:
+        condition: service_healthy
+
   db:
-    image: pgvector/pgvector:pg16
+    image: pgvector/pgvector:pg17
     container_name: pharma_db
     environment:
       POSTGRES_USER: pharma
       POSTGRES_PASSWORD: pharma
       POSTGRES_DB: pharma_db
     ports:
-      - "5432:5432"
+      - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
