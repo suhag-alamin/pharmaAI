@@ -1,6 +1,6 @@
 import asyncio
 import uuid
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 from argon2 import PasswordHasher
 from argon2.exceptions import InvalidHashError, VerificationError
@@ -95,6 +95,6 @@ class AuthService:
 
     @staticmethod
     def _create_access_token(user_record: User) -> str:
-        expires_at = datetime.now(timezone.utc) + timedelta(minutes=settings.jwt_expiry_minutes)
+        expires_at = datetime.now(UTC) + timedelta(minutes=settings.jwt_expiry_minutes)
         claims = {"sub": str(user_record.id), "role": user_record.role, "exp": expires_at}
         return jwt.encode(claims, settings.jwt_secret, algorithm=JWT_ALGORITHM)

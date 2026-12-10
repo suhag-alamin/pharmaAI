@@ -8,7 +8,12 @@ from app.modules.auth.dependencies import (
     get_optional_current_user,
 )
 from app.modules.auth.models import User
-from app.modules.auth.schemas import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from app.modules.auth.schemas import (
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
+)
 from app.modules.auth.services import AuthService
 
 router = APIRouter(prefix="/api/v1/auth", tags=["auth"])
