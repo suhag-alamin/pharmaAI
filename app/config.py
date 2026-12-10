@@ -11,6 +11,8 @@ class Settings(BaseSettings):
     jwt_secret: str
     jwt_expiry_minutes: int = 1440
     embedding_model: str = "all-MiniLM-L6-v2"
+    groq_model: str = "openai/gpt-oss-120b"
+    chat_max_tool_rounds: int = 5
 
 
 @lru_cache

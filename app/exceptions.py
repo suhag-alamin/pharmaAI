@@ -20,3 +20,7 @@ class UnauthorizedError(AppError):
 
 class ForbiddenError(AppError):
     status_code = 403
+
+
+class ServiceUnavailableError(AppError):
+    status_code = 503
