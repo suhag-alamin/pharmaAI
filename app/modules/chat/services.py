@@ -1,12 +1,17 @@
 import json
-from collections.abc import Awaitable, Callable
+import logging
+from collections.abc import Awaitable, Callable, Sequence
 from typing import Any, Protocol
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import settings
 from app.exceptions import AppError
-from app.integrations.llm.prompts import PHARMACY_SYSTEM_PROMPT
+from app.integrations.llm.prompts import (
+    NO_KNOWLEDGE_FOUND_NOTE,
+    PHARMACY_SYSTEM_PROMPT,
+    build_knowledge_context,
+)
 from app.integrations.llm.tools import (
     TOOL_DEFINITIONS,
     execute_tool,
@@ -19,7 +24,16 @@ ALLOWED_CLIENT_ROLES = {"user", "assistant"}
 TOOL_LIMIT_MESSAGE = (
     "I could not finish that request. Please try again with a simpler question."
 )
-ContextRetriever = Callable[[str], Awaitable[list[str]]]
+
+logger = logging.getLogger(__name__)
+
+
+class KnowledgeExcerpt(Protocol):
+    source: str
+    content: str
+
+
+ContextRetriever = Callable[[str], Awaitable[Sequence[KnowledgeExcerpt]]]
 
 
 class ChatClient(Protocol):
@@ -72,25 +86,27 @@ class ChatService:
         if request.messages[-1].role != "user":
             raise ChatRequestError("The last message must be from the user.")
 
-        conversation: list[dict[str, Any]] = [
-            {"role": "system", "content": PHARMACY_SYSTEM_PROMPT}
-        ]
-        context_chunks = await self._retrieve_context(request.messages[-1].content)
-        if context_chunks:
-            knowledge_text = "\n\n".join(context_chunks)
-            conversation.append(
-                {
-                    "role": "system",
-                    "content": f"Knowledge base excerpts relevant to the question:\n\n{knowledge_text}",
-                }
-            )
+        system_prompt = await self._build_system_prompt(request.messages[-1].content)
+        conversation: list[dict[str, Any]] = [{"role": "system", "content": system_prompt}]
         conversation.extend({"role": m.role, "content": m.content} for m in request.messages)
         return conversation
 
-    async def _retrieve_context(self, question: str) -> list[str]:
+    async def _build_system_prompt(self, question: str) -> str:
         if self._context_retriever is None:
-            return []
-        return await self._context_retriever(question)
+            return PHARMACY_SYSTEM_PROMPT
+
+        knowledge_section = NO_KNOWLEDGE_FOUND_NOTE
+        try:
+            excerpts = await self._context_retriever(question)
+        except Exception:
+            logger.exception("Knowledge base lookup failed")
+            await self._session.rollback()
+        else:
+            if excerpts:
+                knowledge_section = build_knowledge_context(
+                    [(excerpt.source, excerpt.content) for excerpt in excerpts]
+                )
+        return f"{PHARMACY_SYSTEM_PROMPT}\n{knowledge_section}"
 
     async def _run_tool_call(self, tool_call: Any) -> dict[str, Any]:
         arguments = parse_tool_arguments(tool_call.function.arguments)

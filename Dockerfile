@@ -16,6 +16,8 @@ RUN uv sync --frozen --no-dev --no-install-project
 COPY alembic.ini ./
 COPY alembic ./alembic
 COPY app ./app
+COPY scripts ./scripts
+COPY data ./data
 
 EXPOSE 8000
 

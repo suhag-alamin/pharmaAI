@@ -5,6 +5,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from app.exceptions import AppError
+from app.integrations.llm.prompts import NO_KNOWLEDGE_FOUND_NOTE, PHARMACY_SYSTEM_PROMPT
 from app.modules.chat.schemas import ChatMessage, ChatRequest
 from app.modules.chat.services import TOOL_LIMIT_MESSAGE, ChatService
 
@@ -110,13 +111,46 @@ async def test_rejects_when_last_message_is_not_from_user() -> None:
         await build_service(FakeLLMClient([])).handle_chat(request)
 
 
-async def test_prepends_retrieved_context() -> None:
+def make_excerpt(source: str, content: str) -> SimpleNamespace:
+    return SimpleNamespace(source=source, content=content)
+
+
+async def test_merges_retrieved_context_into_system_prompt() -> None:
     llm_client = FakeLLMClient([make_message("ok")])
-    retriever = AsyncMock(return_value=["Store below 25C."])
+    retriever = AsyncMock(return_value=[make_excerpt("storage.md", "Store below 25C.")])
 
     await build_service(llm_client, retriever).handle_chat(user_request("Storage?"))
 
     conversation = llm_client.received_conversations[0]
-    assert conversation[1]["role"] == "system"
-    assert "Store below 25C." in conversation[1]["content"]
+    assert [entry["role"] for entry in conversation] == ["system", "user"]
+    assert "[storage.md]" in conversation[0]["content"]
+    assert "Store below 25C." in conversation[0]["content"]
     retriever.assert_awaited_once_with("Storage?")
+
+
+async def test_adds_not_found_note_when_no_excerpts_match() -> None:
+    llm_client = FakeLLMClient([make_message("ok")])
+
+    await build_service(llm_client, AsyncMock(return_value=[])).handle_chat(user_request())
+
+    system_prompt = llm_client.received_conversations[0][0]["content"]
+    assert NO_KNOWLEDGE_FOUND_NOTE in system_prompt
+
+
+async def test_retriever_failure_falls_back_and_rolls_back_session() -> None:
+    llm_client = FakeLLMClient([make_message("still works")])
+    service = build_service(llm_client, AsyncMock(side_effect=RuntimeError("model download failed")))
+
+    response = await service.handle_chat(user_request())
+
+    assert response.message == "still works"
+    assert NO_KNOWLEDGE_FOUND_NOTE in llm_client.received_conversations[0][0]["content"]
+    service._session.rollback.assert_awaited_once()
+
+
+async def test_without_retriever_system_prompt_is_unchanged() -> None:
+    llm_client = FakeLLMClient([make_message("ok")])
+
+    await build_service(llm_client).handle_chat(user_request())
+
+    assert llm_client.received_conversations[0][0]["content"] == PHARMACY_SYSTEM_PROMPT

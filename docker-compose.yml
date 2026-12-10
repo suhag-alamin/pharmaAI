@@ -5,8 +5,11 @@ services:
     env_file: .env
     environment:
       DATABASE_URL: postgresql+asyncpg://pharma:pharma@db:5432/pharma_db
+      FASTEMBED_CACHE_PATH: /app/.cache/fastembed
     ports:
       - "8000:8000"
+    volumes:
+      - fastembed_cache:/app/.cache/fastembed
     depends_on:
       db:
         condition: service_healthy
@@ -30,3 +33,4 @@ services:
 
 volumes:
   pgdata:
+  fastembed_cache:
