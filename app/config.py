@@ -16,6 +16,7 @@ class Settings(BaseSettings):
     fastembed_cache_path: str | None = None
     rag_top_k: int = 5
     rag_similarity_threshold: float = 0.3
+    mcp_allowed_hosts: list[str] = []
 
 
 @lru_cache

@@ -99,7 +99,7 @@ def _describe_medicine(medicine_record: Medicine) -> dict[str, Any]:
 
 
 async def _check_stock(
-    arguments: dict[str, Any], session: AsyncSession, current_user: User
+    arguments: dict[str, Any], session: AsyncSession, current_user: User | None
 ) -> dict[str, Any]:
     parsed_arguments = CheckStockArguments(**arguments)
     matching_medicines = await MedicineRepository(session).get_all(
@@ -114,7 +114,7 @@ async def _check_stock(
 
 
 async def _get_expiring_soon(
-    arguments: dict[str, Any], session: AsyncSession, current_user: User
+    arguments: dict[str, Any], session: AsyncSession, current_user: User | None
 ) -> dict[str, Any]:
     parsed_arguments = ExpiringSoonArguments(**arguments)
     today = date.today()
@@ -145,8 +145,10 @@ def _pick_single_medicine(
 
 
 async def _record_sale(
-    arguments: dict[str, Any], session: AsyncSession, current_user: User
+    arguments: dict[str, Any], session: AsyncSession, current_user: User | None
 ) -> dict[str, Any]:
+    if current_user is None:
+        return {"error": "Recording a sale requires a signed-in user."}
     parsed_arguments = RecordSaleArguments(**arguments)
     matching_medicines = await MedicineRepository(session).get_all(
         MedicineListParams(search=parsed_arguments.medicine_name)
@@ -180,7 +182,7 @@ async def _record_sale(
     }
 
 
-ToolHandler = Callable[[dict[str, Any], AsyncSession, User], Awaitable[dict[str, Any]]]
+ToolHandler = Callable[[dict[str, Any], AsyncSession, User | None], Awaitable[dict[str, Any]]]
 
 TOOL_HANDLERS: dict[str, ToolHandler] = {
     "check_stock": _check_stock,
@@ -193,7 +195,7 @@ async def execute_tool(
     tool_name: str,
     arguments: dict[str, Any],
     session: AsyncSession,
-    current_user: User,
+    current_user: User | None,
 ) -> dict[str, Any]:
     handler = TOOL_HANDLERS.get(tool_name)
     if handler is None:
