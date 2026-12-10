@@ -13,9 +13,11 @@ services:
     depends_on:
       db:
         condition: service_healthy
+    networks:
+      - pharma_net
 
   db:
-    image: pgvector/pgvector:pg17
+    image: pgvector/pgvector:pg16
     container_name: pharma_db
     environment:
       POSTGRES_USER: pharma
@@ -25,11 +27,17 @@ services:
       - "5433:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
+      - ./docker/db/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U pharma -d pharma_db"]
       interval: 5s
       timeout: 5s
       retries: 10
+    networks:
+      - pharma_net
+
+networks:
+  pharma_net:
 
 volumes:
   pgdata:
